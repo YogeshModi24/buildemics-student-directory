@@ -1,26 +1,65 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Buildemics brand tokens */
+@theme {
+  --color-spark: #5c1fd0;
+  --color-deep: #2f1aa3;
+  --color-lilac: #ba8cee;
+  --color-ink: #252829;
+  --color-chalk: #f1f5f6;
+  --color-lavender: #f4f2ff;
+  --color-muted: #5d6366;
+  --color-line: #e3e7ea;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-chalk);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #ba8cee66;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-spark);
+  outline-offset: 2px;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-spark text-white shadow-sm shadow-spark/20 hover:bg-deep;
+}
+@utility btn-outline {
+  @apply btn border border-spark/30 bg-white text-spark hover:border-spark hover:bg-lavender;
+}
+@utility btn-ghost {
+  @apply btn text-ink hover:bg-lavender;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[15px] text-ink placeholder:text-muted/60 transition outline-none focus:border-spark focus:ring-4 focus:ring-spark/10;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
+@utility card {
+  @apply rounded-2xl border border-line bg-white;
+}
+@utility chip {
+  @apply inline-flex items-center rounded-full bg-lavender px-2.5 py-1 text-xs font-medium text-deep;
+}
+
+.hero-glow {
+  background:
+    radial-gradient(60% 80% at 85% 10%, #ba8cee55 0%, transparent 60%),
+    radial-gradient(40% 60% at 10% 0%, #5c1fd014 0%, transparent 70%);
 }

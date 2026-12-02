@@ -1,0 +1,68 @@
+// Buildemics Student Directory — data model
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  isAdmin      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  profile      Profile?
+}
+
+model Profile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug   String @unique
+
+  // Visibility: a profile is public only when BOTH are true.
+  // `consent` is the student's opt-in ("Show my profile in the Buildemics public directory")
+  // and can be switched off at any time. `published` means they reviewed the AI draft.
+  consent     Boolean   @default(false)
+  consentAt   DateTime?
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+
+  // Featured: set by a Buildemics admin for students who completed a research programme.
+  featured   Boolean @default(false)
+  programme  String? // e.g. "Buildemics Research Programme · Summer 2026"
+
+  // Card content (AI-generated, then edited by the student)
+  name     String   @default("")
+  headline String   @default("")
+  about    String   @default("")
+  school   String   @default("")
+  grade    Int?
+  location String   @default("")
+  email    String   @default("") // public contact email (hidden unless showEmail)
+  skills   String[] @default([])
+  subjects String[] @default([])
+  projects Json     @default("[]") // ProjectItem[]
+  links    Json     @default("[]") // LinkItem[]
+
+  // Per-field privacy controls
+  showSchool   Boolean @default(true)
+  showGrade    Boolean @default(true)
+  showLocation Boolean @default(true)
+  showEmail    Boolean @default(false)
+
+  // AI bookkeeping
+  aiGeneratedAt DateTime?
+  aiNotes       String[] @default([]) // things the AI could not find / is unsure about
+  sourceFiles   String[] @default([]) // names of files the draft was built from
+  embedding     Float[]  @default([]) // semantic-search vector of the public text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([consent, published, featured])
+}
