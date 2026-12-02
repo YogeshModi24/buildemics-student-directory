@@ -2,11 +2,12 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
 import { logout } from "@/app/actions/auth";
 import { Logo } from "@/components/logo";
+import { HeaderShell } from "@/components/header-shell";
 
 export async function SiteHeader() {
   const user = await getCurrentUser();
   return (
-    <header className="sticky top-0 z-40 border-b border-line/70 bg-white/85 backdrop-blur">
+    <HeaderShell>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" aria-label="Buildemics Student Directory home">
           <Logo />
@@ -44,6 +45,6 @@ export async function SiteHeader() {
           )}
         </nav>
       </div>
-    </header>
+    </HeaderShell>
   );
 }

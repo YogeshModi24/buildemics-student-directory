@@ -16,6 +16,7 @@ export type DirectoryResult = {
   semantic: boolean;
   facets: { skills: string[]; subjects: string[]; grades: number[] };
   total: number;
+  stats: { students: number; researchers: number; research: number; subjects: number };
 };
 
 // Cosine similarity (vectors are stored unit-normalised, so this is a dot product).
@@ -44,6 +45,12 @@ export async function searchDirectory(query: DirectoryQuery): Promise<DirectoryR
 
   const all = rows.map((r) => ({ pub: toPublic(r), embedding: r.embedding }));
   const facets = buildFacets(all.map((a) => a.pub));
+  const stats = {
+    students: all.length,
+    researchers: all.filter((a) => a.pub.featured).length,
+    research: all.reduce((n, a) => n + a.pub.projects.filter((p) => p.kind === "research").length, 0),
+    subjects: facets.subjects.length,
+  };
 
   const list = all.filter(({ pub }) => {
     if (query.grade && pub.grade !== query.grade) return false;
@@ -61,7 +68,7 @@ export async function searchDirectory(query: DirectoryQuery): Promise<DirectoryR
 
   const q = query.q?.trim();
   if (!q) {
-    return { profiles: list.map((a) => a.pub), semantic: false, facets, total: all.length };
+    return { profiles: list.map((a) => a.pub), semantic: false, facets, total: all.length, stats };
   }
 
   // Keyword score: share of query terms found in the profile text (names and titles weigh more).
@@ -123,6 +130,7 @@ export async function searchDirectory(query: DirectoryQuery): Promise<DirectoryR
     semantic,
     facets,
     total: all.length,
+    stats,
   };
 }
 

@@ -18,6 +18,33 @@ export async function getAllPublicProfiles() {
   return rows.map(toPublic);
 }
 
+/**
+ * "Students like this": nearest neighbours by embedding similarity, falling back to
+ * shared subjects and skills when embeddings are missing.
+ */
+export async function getRelatedProfiles(slug: string, limit = 3) {
+  const rows = await db.profile.findMany({ where: PUBLIC_WHERE });
+  const me = rows.find((r) => r.slug === slug);
+  if (!me) return [];
+  const mine = toPublic(me);
+  const overlap = (p: PublicProfile) =>
+    p.subjects.filter((s) => mine.subjects.includes(s)).length * 0.05 +
+    p.skills.filter((s) => mine.skills.some((m) => m.toLowerCase() === s.toLowerCase())).length * 0.02;
+  return rows
+    .filter((r) => r.slug !== slug)
+    .map((r) => {
+      const pub = toPublic(r);
+      const sim =
+        me.embedding.length && r.embedding.length === me.embedding.length
+          ? r.embedding.reduce((s, x, i) => s + x * me.embedding[i]!, 0)
+          : 0;
+      return { pub, score: sim + overlap(pub) };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.pub);
+}
+
 export function profileUrl(slug: string) {
   return `${siteUrl()}/students/${slug}`;
 }

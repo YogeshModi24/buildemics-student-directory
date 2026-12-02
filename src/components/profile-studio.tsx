@@ -13,6 +13,7 @@ import {
 } from "@/app/actions/profile";
 import { SUBJECTS, type PrivacySettings, type ProfileDraft, type ProjectItem } from "@/lib/profile";
 import { StudentCard } from "@/components/student-card";
+import { confetti } from "@/components/motion";
 
 type Initial = {
   draft: ProfileDraft;
@@ -41,6 +42,8 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
   const [notes, setNotes] = useState(initial.aiNotes);
   const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [generating, setGenerating] = useState(false);
+  const [genCount, setGenCount] = useState(0);
   const dirty = JSON.stringify(draft) !== saved;
   const hasContent = Boolean(draft.name || draft.headline || draft.projects.length);
   const live = consent && published;
@@ -80,7 +83,10 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
       if (!r.ok) return setToast({ kind: "error", text: r.error });
       setSaved(JSON.stringify(draft));
     }
-    run(publish, "Published! Your card is live in the directory.", () => setPublished(true));
+    run(publish, "Published! Your card is live in the directory.", () => {
+      setPublished(true);
+      confetti();
+    });
   }
 
   const preview = useMemo(
@@ -146,7 +152,9 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
               aiReady={aiReady}
               hasContent={hasContent}
               lastSources={initial.sourceFiles}
+              onBusy={setGenerating}
               onDraft={(d, n) => {
+                setGenCount((c) => c + 1);
                 setDraft(d);
                 setSaved(JSON.stringify(d));
                 setNotes(n);
@@ -170,7 +178,10 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
                 </ul>
               </div>
             )}
-            <Editor draft={draft} set={set} />
+            {/* Remounts after each AI draft so the filled fields flash once */}
+            <div key={genCount} className={genCount ? "ai-flash" : ""}>
+              <Editor draft={draft} set={set} />
+            </div>
           </Step>
 
           {/* PRIVACY */}
@@ -230,12 +241,20 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
         </div>
 
         {/* PREVIEW + PUBLISH */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <p className="mb-3 text-sm font-semibold text-muted">Card preview</p>
-          <div className="pointer-events-none">
-            <StudentCard p={preview} />
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <Strength draft={draft} />
+          <div>
+            <p className="mb-3 flex items-center justify-between text-sm font-semibold text-muted">
+              Card preview <span className="text-xs font-normal">Updates as you type</span>
+            </p>
+            <div className="pointer-events-none relative">
+              <div className={`transition duration-500 ${generating ? "scale-[0.98] opacity-30 blur-[2px]" : ""}`}>
+                <StudentCard p={preview} />
+              </div>
+              {generating && <SkeletonCard />}
+            </div>
           </div>
-          <div className="card mt-4 space-y-3 p-5">
+          <div className="card space-y-3 p-5">
             {live ? (
               <>
                 <p className="text-sm">
@@ -284,8 +303,16 @@ export function ProfileStudio({ initial, accountEmail, aiReady }: { initial: Ini
       </div>
 
       {toast && (
-        <div role="status" className={`fixed top-20 left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${toast.kind === "ok" ? "bg-ink text-white" : "bg-red-600 text-white"}`}>
-          {toast.text}
+        <div role="status" className="fixed top-20 left-1/2 z-50 -translate-x-1/2">
+          <div
+            key={toast.text}
+            className={`pop-in flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-2.5 text-sm font-medium shadow-[0_18px_40px_-12px_rgb(37_40_41/0.45)] ${toast.kind === "ok" ? "bg-ink text-white" : "bg-red-600 text-white"}`}
+          >
+            <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs ${toast.kind === "ok" ? "bg-green-500" : "bg-white/20"}`}>
+              {toast.kind === "ok" ? "✓" : "!"}
+            </span>
+            {toast.text}
+          </div>
         </div>
       )}
     </div>
@@ -356,12 +383,14 @@ function UploadPanel({
   aiReady,
   hasContent,
   lastSources,
+  onBusy,
   onDraft,
   onError,
 }: {
   aiReady: boolean;
   hasContent: boolean;
   lastSources: string[];
+  onBusy: (busy: boolean) => void;
   onDraft: (d: ProfileDraft, notes: string[]) => void;
   onError: (msg: string) => void;
 }) {
@@ -387,6 +416,7 @@ function UploadPanel({
     if (hasContent && !confirm("Replace your current card with a new AI draft? Unsaved edits will be lost.")) return;
     setStage(0);
     setBusy(true);
+    onBusy(true);
     try {
       const fd = new FormData();
       if (resume) fd.append("resume", resume);
@@ -401,6 +431,7 @@ function UploadPanel({
       onError(e instanceof Error ? e.message : "Generation failed");
     } finally {
       setBusy(false);
+      onBusy(false);
     }
   }
 
@@ -419,7 +450,7 @@ function UploadPanel({
           if (f) setResume(f);
         }}
         onClick={() => resumeInput.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition ${drag ? "border-spark bg-lavender" : "border-lilac/60 bg-lavender/50 hover:border-spark"}`}
+        className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition duration-300 ${drag ? "scale-[1.01] border-spark bg-lavender shadow-[0_0_0_6px_rgb(92_31_208/0.08)]" : resume ? "border-spark/60 bg-lavender/70" : "border-lilac/60 bg-lavender/40 hover:border-spark hover:bg-lavender/70"}`}
       >
         <input
           ref={resumeInput}
@@ -429,16 +460,23 @@ function UploadPanel({
           aria-label="Upload resume PDF"
           onChange={(e) => setResume(e.target.files?.[0] ?? null)}
         />
-        <svg viewBox="0 0 24 24" className="h-9 w-9 text-spark" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span className={`flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-spark shadow-md shadow-spark/10 transition duration-300 group-hover:-translate-y-1 ${drag ? "-translate-y-1.5 scale-110" : ""}`}>
+          {resume ? (
+            <span className="text-[11px] font-black tracking-wide text-spark">PDF</span>
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+              <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </span>
         {resume ? (
-          <p className="mt-2 font-semibold text-deep">
+          <p className="pop-in mt-3 font-semibold text-deep">
             {resume.name} <span className="font-normal text-muted">({Math.round(resume.size / 1024)} KB)</span>
+            <span className="mt-1 block text-xs font-normal text-muted">Click to choose a different file</span>
           </p>
         ) : (
           <>
-            <p className="mt-2 font-semibold">Drop your resume here, or click to choose</p>
+            <p className="mt-3 font-semibold">Drop your resume here, or click to choose</p>
             <p className="text-sm text-muted">PDF. Messy, scanned or two-column is fine.</p>
           </>
         )}
@@ -484,11 +522,16 @@ function UploadPanel({
       {!aiReady && <p className="text-sm text-red-700">AI is not configured on this server yet. You can still fill in your card by hand below.</p>}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={generate} disabled={busy || empty || tooBig || !aiReady} className="btn-primary py-3">
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy || empty || tooBig || !aiReady}
+          className="btn-primary relative overflow-hidden bg-gradient-to-r from-spark via-[#7a3ff0] to-deep bg-[length:200%_100%] px-6 py-3 transition-[background-position] duration-700 hover:bg-[position:100%_0]"
+        >
           {busy ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              {STAGES[stage]}
+              Building your card…
             </>
           ) : (
             <>✨ Generate my profile with AI</>
@@ -498,6 +541,30 @@ function UploadPanel({
           <span className="text-xs text-muted">Last draft built from: {lastSources.slice(0, 3).join(", ")}</span>
         )}
       </div>
+      {busy && (
+        <div className="pop-in rounded-2xl border border-lilac/50 bg-gradient-to-br from-lavender to-white p-4" aria-live="polite">
+          <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-white">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-lilac via-spark to-deep transition-all duration-[3000ms] ease-out"
+              style={{ width: `${Math.min(92, ((stage + 1) / STAGES.length) * 90)}%` }}
+            />
+          </div>
+          <ol className="space-y-2 text-sm">
+            {STAGES.map((label, i) => (
+              <li key={label} className={`flex items-center gap-2.5 transition ${i > stage ? "text-muted/60" : "text-ink"}`}>
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                    i < stage ? "bg-spark text-white" : i === stage ? "border-2 border-spark/30 border-t-spark animate-spin" : "border border-line"
+                  }`}
+                >
+                  {i < stage ? "✓" : ""}
+                </span>
+                {label}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       <p className="text-xs text-muted">Files are read once to draft your card and are not stored. The AI only uses what is in your files; you can edit everything before publishing.</p>
     </div>
   );
@@ -740,5 +807,79 @@ function Field({ label, hint, required, group, children }: { label: string; hint
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </Tag>
+  );
+}
+
+// ---------------- Profile strength + skeleton ----------------
+
+function Strength({ draft }: { draft: ProfileDraft }) {
+  const checks: [boolean, string][] = [
+    [Boolean(draft.name), "Name"],
+    [draft.headline.length >= 30, "A specific headline"],
+    [draft.about.length >= 80, "An about section"],
+    [Boolean(draft.grade && draft.school), "School and grade"],
+    [draft.subjects.length > 0, "Subjects"],
+    [draft.skills.length >= 5, "At least 5 skills"],
+    [draft.projects.some((p) => p.kind === "research"), "A research project"],
+    [draft.projects.length >= 2, "Two or more projects"],
+    [draft.links.length > 0, "A link (GitHub, portfolio…)"],
+  ];
+  const done = checks.filter(([ok]) => ok).length;
+  const pct = Math.round((done / checks.length) * 100);
+  const next = checks.find(([ok]) => !ok)?.[1];
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="card flex items-center gap-4 p-4">
+      <svg viewBox="0 0 56 56" className="h-14 w-14 shrink-0 -rotate-90" aria-hidden="true">
+        <defs>
+          <linearGradient id="strength" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#BA8CEE" />
+            <stop offset="1" stopColor="#2F1AA3" />
+          </linearGradient>
+        </defs>
+        <circle cx="28" cy="28" r={r} fill="none" stroke="#F4F2FF" strokeWidth="6" />
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          stroke="url(#strength)"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct / 100)}
+          className="transition-[stroke-dashoffset] duration-700 ease-out"
+        />
+      </svg>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">
+          Profile strength <span className="text-spark">{pct}%</span>
+        </p>
+        <p className="truncate text-xs text-muted">{next ? `Next: add ${next.toLowerCase()}` : "Looking great. Ready to publish!"}</p>
+      </div>
+    </div>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className="absolute inset-0 flex flex-col rounded-2xl border border-lilac/50 bg-white/80 p-5 backdrop-blur-sm">
+      <div className="flex items-center gap-3.5">
+        <div className="shimmer h-14 w-14 rounded-2xl" />
+        <div className="flex-1 space-y-2">
+          <div className="shimmer h-4 w-2/3 rounded" />
+          <div className="shimmer h-3 w-1/2 rounded" />
+        </div>
+      </div>
+      <div className="shimmer mt-5 h-3 w-full rounded" />
+      <div className="shimmer mt-2 h-3 w-4/5 rounded" />
+      <div className="mt-4 flex gap-1.5">
+        <div className="shimmer h-6 w-16 rounded-full" />
+        <div className="shimmer h-6 w-20 rounded-full" />
+        <div className="shimmer h-6 w-14 rounded-full" />
+      </div>
+      <p className="mt-auto pt-4 text-center text-xs font-medium text-spark">AI is writing your card…</p>
+    </div>
   );
 }
