@@ -1,5 +1,7 @@
 # Buildemics Student Directory
 
+**Live:** https://buildemics-student-directory-tau.vercel.app
+
 A public, searchable directory of school students and the research and projects they have built. A student logs in, gives consent, uploads a resume or projects, and Gemini turns it into an editable profile card that appears in the directory.
 
 **Stack:** Next.js 16 (App Router, server components), Postgres + Prisma 7, Google Gemini (generation + embeddings), Tailwind CSS 4, deployed on Vercel.
